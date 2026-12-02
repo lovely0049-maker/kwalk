@@ -1,0 +1,2623 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>대학생용 등교 시간 및 만보계 알람</title>
+
+  <!-- 실물 지도용 Leaflet CDN (API 키 불필요 + 보조 CDN 폴백) -->
+  <link
+    id="leafletCss"
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    onerror="this.onerror=null;this.href='https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css';"
+  />
+  <script
+    id="leafletJs"
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js';"
+  ></script>
+
+  <style>
+    /* ==========================================================================
+       1. 디자인 토큰 및 라이트/다크 테마 변수
+       ========================================================================== */
+    :root {
+      --bg-page: #f1f5f9;
+      --bg-card: #ffffff;
+      --bg-subtle: #f8fafc;
+      --bg-input: #ffffff;
+      --text-primary: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #64748b;
+      --border-color: #e2e8f0;
+      --border-strong: #cbd5e1;
+
+      --brand-primary: #2563eb;
+      --brand-hover: #1d4ed8;
+      --brand-soft: #eff6ff;
+      --brand-border: #bfdbfe;
+
+      --emerald-primary: #059669;
+      --emerald-soft: #ecfdf5;
+      --emerald-border: #a7f3d0;
+
+      --amber-primary: #d97706;
+      --amber-soft: #fffbeb;
+      --amber-border: #fde68a;
+      --amber-text: #92400e;
+
+      --violet-primary: #7c3aed;
+      --violet-soft: #f5f3ff;
+      --violet-border: #ddd6fe;
+
+      --danger-primary: #dc2626;
+      --danger-soft: #fef2f2;
+      --danger-border: #fecaca;
+      --danger-text: #991b1b;
+
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+      --shadow-md: 0 4px 14px rgba(15, 23, 42, 0.06);
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --radius-full: 9999px;
+      --transition: all 0.2s ease;
+    }
+
+    [data-theme="dark"] {
+      --bg-page: #0b1120;
+      --bg-card: #111827;
+      --bg-subtle: #1e293b;
+      --bg-input: #0f172a;
+      --text-primary: #f8fafc;
+      --text-secondary: #cbd5e1;
+      --text-muted: #94a3b8;
+      --border-color: #1f2937;
+      --border-strong: #334155;
+
+      --brand-primary: #3b82f6;
+      --brand-hover: #60a5fa;
+      --brand-soft: rgba(59, 130, 246, 0.16);
+      --brand-border: rgba(59, 130, 246, 0.38);
+
+      --emerald-primary: #10b981;
+      --emerald-soft: rgba(16, 185, 129, 0.16);
+      --emerald-border: rgba(16, 185, 129, 0.38);
+
+      --amber-primary: #f59e0b;
+      --amber-soft: rgba(245, 158, 11, 0.16);
+      --amber-border: rgba(245, 158, 11, 0.4);
+      --amber-text: #fcd34d;
+
+      --violet-primary: #a78bfa;
+      --violet-soft: rgba(124, 58, 237, 0.18);
+      --violet-border: rgba(124, 58, 237, 0.4);
+
+      --danger-primary: #ef4444;
+      --danger-soft: rgba(239, 68, 68, 0.18);
+      --danger-border: rgba(239, 68, 68, 0.42);
+      --danger-text: #fca5a5;
+
+      --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
+      --shadow-md: 0 6px 18px rgba(0, 0, 0, 0.42);
+    }
+
+    /* ==========================================================================
+       2. 기본 리셋 및 반응형 레이아웃
+       ========================================================================== */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", "Segoe UI", Roboto, sans-serif;
+      background-color: var(--bg-page);
+      color: var(--text-primary);
+      line-height: 1.55;
+      min-height: 100vh;
+      overflow-x: hidden;
+      transition: background-color 0.25s ease, color 0.25s ease;
+    }
+
+    button, input, select {
+      font-family: inherit;
+      color: inherit;
+    }
+
+    button {
+      cursor: pointer;
+      border: none;
+      background: none;
+    }
+
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 1140px;
+      margin: 0 auto;
+      padding: 0 16px;
+    }
+
+    .main-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      padding: 20px 0 48px;
+    }
+
+    /* ==========================================================================
+       3. 상단 헤더 영역 (데이터 소스 배지, 마지막 갱신 시각, 새로고침)
+       ========================================================================== */
+    .app-header {
+      position: sticky;
+      top: 0;
+      z-index: 500;
+      background: var(--bg-card);
+      border-bottom: 1px solid var(--border-color);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .header-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 16px;
+    }
+
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .brand-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: var(--radius-md);
+      background: linear-gradient(135deg, #2563eb, #0ea5e9);
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow: 0 4px 10px rgba(37, 99, 235, 0.25);
+    }
+
+    .brand-titles h1 {
+      font-size: 1.12rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .brand-sub {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 520px;
+    }
+
+    .source-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 10px;
+      border-radius: var(--radius-full);
+      font-size: 0.75rem;
+      font-weight: 800;
+    }
+
+    .source-badge.is-sample {
+      background: var(--amber-soft);
+      color: var(--amber-text);
+      border: 1px solid var(--amber-border);
+    }
+
+    .source-badge.is-live {
+      background: var(--emerald-soft);
+      color: var(--emerald-primary);
+      border: 1px solid var(--emerald-border);
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .updated-chip {
+      font-size: 0.76rem;
+      color: var(--text-secondary);
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-color);
+      padding: 6px 12px;
+      border-radius: var(--radius-full);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: var(--radius-sm);
+      font-size: 0.84rem;
+      font-weight: 700;
+      min-height: 38px;
+      transition: var(--transition);
+    }
+
+    .btn-primary {
+      background: var(--brand-primary);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover {
+      background: var(--brand-hover);
+      transform: translateY(-1px);
+    }
+
+    .btn-outline {
+      background: var(--bg-card);
+      border: 1px solid var(--border-strong);
+      color: var(--text-primary);
+    }
+
+    .btn-outline:hover {
+      background: var(--bg-subtle);
+    }
+
+    .btn-icon {
+      padding: 8px;
+      min-width: 38px;
+    }
+
+    .spin {
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    /* ==========================================================================
+       4. 상태 진단 안내 배너 & 장시간 통학(20분 이상) 경고 배너 & KPI 카드
+       ========================================================================== */
+    .status-notice {
+      display: none;
+      background: var(--amber-soft);
+      border: 1px solid var(--amber-border);
+      color: var(--amber-text);
+      border-radius: var(--radius-md);
+      padding: 11px 15px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .status-notice.visible {
+      display: flex;
+    }
+
+    .long-commute-banner {
+      display: none;
+      background: linear-gradient(135deg, var(--danger-soft), var(--amber-soft));
+      border: 1.5px solid var(--danger-primary);
+      border-radius: var(--radius-md);
+      padding: 14px 18px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .long-commute-banner.visible {
+      display: flex;
+    }
+
+    .banner-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .banner-badge-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: var(--danger-primary);
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      font-weight: 800;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+    }
+
+    @media (max-width: 768px) {
+      .kpi-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .kpi-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-md);
+      padding: 16px 18px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 8px;
+      transition: var(--transition);
+    }
+
+    .kpi-card.highlight-long {
+      background: var(--danger-soft);
+      border: 1.5px solid var(--danger-primary);
+      box-shadow: 0 4px 14px rgba(220, 38, 38, 0.14);
+    }
+
+    .kpi-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--text-secondary);
+    }
+
+    .kpi-value {
+      font-size: 1.65rem;
+      font-weight: 900;
+      letter-spacing: -0.03em;
+      color: var(--text-primary);
+    }
+
+    .kpi-card.highlight-long .kpi-value {
+      color: var(--danger-primary);
+    }
+
+    .kpi-foot {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 9px;
+      border-radius: var(--radius-full);
+      font-size: 0.72rem;
+      font-weight: 700;
+    }
+
+    .pill-blue { background: var(--brand-soft); color: var(--brand-primary); }
+    .pill-green { background: var(--emerald-soft); color: var(--emerald-primary); }
+    .pill-amber { background: var(--amber-soft); color: var(--amber-text); }
+    .pill-violet { background: var(--violet-soft); color: var(--violet-primary); }
+    .pill-danger { background: var(--danger-soft); color: var(--danger-text); }
+
+    /* ==========================================================================
+       5. Leaflet 실물 지도 카드 (<div id="map_div"> 높이 320px 지정)
+       ========================================================================== */
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-lg);
+      padding: 20px;
+      box-shadow: var(--shadow-md);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .card-title {
+      font-size: 1.02rem;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .map-controls-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .map-mode-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .map-mode-btn {
+      padding: 5px 11px;
+      border-radius: var(--radius-full);
+      font-size: 0.76rem;
+      font-weight: 700;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-color);
+      color: var(--text-secondary);
+      transition: var(--transition);
+    }
+
+    .map-mode-btn.active {
+      background: var(--brand-primary);
+      color: #ffffff;
+      border-color: var(--brand-primary);
+    }
+
+    /* 요구사항: 높이 320px이 지정된 <div id="map_div"> */
+    #map_div {
+      width: 100%;
+      height: 320px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-strong);
+      overflow: hidden;
+      z-index: 1;
+      background: var(--bg-subtle);
+      position: relative;
+    }
+
+    .map-legend-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-color);
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+    }
+
+    .legend-items {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .legend-dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      margin-right: 4px;
+    }
+
+    /* Leaflet 커스텀 SP / GP / EP / 방향 전환 마커 스타일 */
+    .leaflet-custom-marker {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 9999px;
+      color: #ffffff;
+      font-weight: 800;
+      font-size: 11px;
+      border: 2.5px solid #ffffff;
+      box-shadow: 0 3px 8px rgba(15, 23, 42, 0.35);
+      letter-spacing: -0.02em;
+    }
+
+    .leaflet-custom-marker.marker-sp {
+      background: #2563eb;
+    }
+
+    .leaflet-custom-marker.marker-gp {
+      background: #7c3aed;
+    }
+
+    .leaflet-custom-marker.marker-ep {
+      background: #dc2626;
+    }
+
+    .leaflet-turn-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 3px solid #2563eb;
+      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.3);
+    }
+
+    /* ==========================================================================
+       6. 메인 2단 대시보드: 좌(출발 알람 계산기) / 우(만보계 진행률)
+       ========================================================================== */
+    .dashboard-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      align-items: stretch;
+    }
+
+    @media (max-width: 880px) {
+      .dashboard-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .alarm-hero {
+      background: linear-gradient(135deg, var(--brand-soft), var(--bg-subtle));
+      border: 1.5px solid var(--brand-border);
+      border-radius: var(--radius-md);
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .alarm-hero.is-ringing {
+      background: linear-gradient(135deg, var(--danger-soft), var(--amber-soft));
+      border-color: var(--danger-primary);
+      animation: alarmPulse 1.2s infinite;
+    }
+
+    @keyframes alarmPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.35); }
+      50% { box-shadow: 0 0 0 8px rgba(220, 38, 38, 0); }
+    }
+
+    .alarm-time-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .alarm-clock {
+      display: flex;
+      align-items: baseline;
+      gap: 4px;
+    }
+
+    .alarm-clock-main {
+      font-size: 2.55rem;
+      font-weight: 900;
+      letter-spacing: -0.04em;
+      line-height: 1.05;
+    }
+
+    .alarm-clock-sec {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: var(--brand-primary);
+    }
+
+    .formula-box {
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+      background: var(--bg-card);
+      padding: 8px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-color);
+    }
+
+    .form-grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    @media (max-width: 460px) {
+      .form-grid-2 {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .field-group {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .field-group label {
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: var(--text-secondary);
+    }
+
+    .text-input {
+      width: 100%;
+      padding: 8px 11px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-input);
+      font-size: 0.88rem;
+      font-weight: 600;
+      height: 38px;
+      transition: var(--transition);
+    }
+
+    .text-input:focus {
+      outline: none;
+      border-color: var(--brand-primary);
+      box-shadow: 0 0 0 3px var(--brand-soft);
+    }
+
+    .stepper {
+      display: flex;
+      align-items: center;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      background: var(--bg-input);
+      overflow: hidden;
+      height: 38px;
+    }
+
+    .stepper button {
+      width: 38px;
+      height: 100%;
+      font-size: 1.1rem;
+      font-weight: 800;
+      background: var(--bg-subtle);
+      transition: var(--transition);
+    }
+
+    .stepper button:hover {
+      background: var(--border-color);
+    }
+
+    .stepper input {
+      flex: 1;
+      width: 100%;
+      text-align: center;
+      border: none;
+      background: transparent;
+      font-size: 0.9rem;
+      font-weight: 700;
+    }
+
+    .stepper input:focus {
+      outline: none;
+    }
+
+    .chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .chip-btn {
+      padding: 5px 10px;
+      border-radius: var(--radius-full);
+      font-size: 0.75rem;
+      font-weight: 700;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-color);
+      color: var(--text-secondary);
+      transition: var(--transition);
+    }
+
+    .chip-btn:hover, .chip-btn.active {
+      background: var(--brand-primary);
+      color: #ffffff;
+      border-color: var(--brand-primary);
+    }
+
+    .timeline-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .timeline-bar {
+      height: 12px;
+      border-radius: var(--radius-full);
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-color);
+      overflow: hidden;
+      display: flex;
+    }
+
+    .timeline-walk {
+      background: linear-gradient(90deg, #2563eb, #3b82f6);
+      height: 100%;
+      transition: width 0.35s ease;
+    }
+
+    .timeline-buffer {
+      background: linear-gradient(90deg, #10b981, #34d399);
+      height: 100%;
+      transition: width 0.35s ease;
+    }
+
+    .timeline-labels {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.74rem;
+      color: var(--text-muted);
+    }
+
+    .toggle-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .toggle-switch {
+      position: relative;
+      width: 44px;
+      height: 24px;
+      background: var(--border-strong);
+      border-radius: var(--radius-full);
+      transition: var(--transition);
+    }
+
+    .toggle-switch::after {
+      content: "";
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #ffffff;
+      transition: var(--transition);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+    }
+
+    input:checked + .toggle-switch {
+      background: var(--brand-primary);
+    }
+
+    input:checked + .toggle-switch::after {
+      transform: translateX(20px);
+    }
+
+    /* 만보계 카드 */
+    .pedometer-hero {
+      background: linear-gradient(135deg, var(--emerald-soft), var(--bg-subtle));
+      border: 1.5px solid var(--emerald-border);
+      border-radius: var(--radius-md);
+      padding: 18px;
+      display: flex;
+      align-items: center;
+      gap: 18px;
+    }
+
+    @media (max-width: 440px) {
+      .pedometer-hero {
+        flex-direction: column;
+        text-align: center;
+      }
+    }
+
+    .ring-box {
+      position: relative;
+      width: 104px;
+      height: 104px;
+      flex-shrink: 0;
+    }
+
+    .ring-overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .ring-pct {
+      font-size: 1.25rem;
+      font-weight: 900;
+      color: var(--emerald-primary);
+    }
+
+    .ring-caption {
+      font-size: 0.68rem;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+
+    .pedometer-info {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .steps-headline {
+      font-size: 1.72rem;
+      font-weight: 900;
+      letter-spacing: -0.03em;
+    }
+
+    .steps-headline span {
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: var(--emerald-primary);
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 10px;
+      background: var(--bg-subtle);
+      border-radius: var(--radius-full);
+      border: 1px solid var(--border-color);
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #059669, #10b981);
+      border-radius: var(--radius-full);
+      transition: width 0.35s ease;
+    }
+
+    /* ==========================================================================
+       7. 구간별 경로 안내 목록 및 검색/필터
+       ========================================================================== */
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .search-wrap {
+      position: relative;
+      flex: 1;
+      min-width: 220px;
+    }
+
+    .search-wrap svg {
+      position: absolute;
+      left: 12px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+
+    .search-input {
+      width: 100%;
+      padding: 8px 12px 8px 36px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-input);
+      font-size: 0.85rem;
+      height: 38px;
+    }
+
+    .search-input:focus {
+      outline: none;
+      border-color: var(--brand-primary);
+      box-shadow: 0 0 0 3px var(--brand-soft);
+    }
+
+    .filter-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .filter-tab {
+      padding: 6px 12px;
+      border-radius: var(--radius-full);
+      font-size: 0.78rem;
+      font-weight: 700;
+      background: var(--bg-subtle);
+      color: var(--text-secondary);
+      border: 1px solid var(--border-color);
+      transition: var(--transition);
+    }
+
+    .filter-tab.active {
+      background: var(--text-primary);
+      color: var(--bg-card);
+      border-color: var(--text-primary);
+    }
+
+    .segment-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .segment-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 14px;
+      padding: 14px 16px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-color);
+      background: var(--bg-subtle);
+      transition: var(--transition);
+      cursor: pointer;
+    }
+
+    .segment-item:hover {
+      border-color: var(--brand-primary);
+      transform: translateY(-1px);
+    }
+
+    /* 걸음 수가 많은 구간 강조 표시 */
+    .segment-item.is-high-steps {
+      background: var(--amber-soft);
+      border: 1.5px solid var(--amber-primary);
+      box-shadow: 0 3px 10px rgba(217, 119, 6, 0.13);
+    }
+
+    .segment-item.is-completed {
+      opacity: 0.66;
+    }
+
+    .segment-item.is-completed .seg-desc {
+      text-decoration: line-through;
+    }
+
+    .seg-left {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .seg-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 0.85rem;
+    }
+
+    .icon-sp { background: #2563eb; color: #ffffff; }
+    .icon-ep { background: #dc2626; color: #ffffff; }
+    .icon-gp { background: #7c3aed; color: #ffffff; }
+    .icon-line { background: var(--bg-card); color: var(--text-primary); border: 1px solid var(--border-strong); }
+
+    .seg-body {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .seg-meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .seg-desc {
+      font-size: 0.94rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      word-break: keep-all;
+    }
+
+    .seg-desc mark {
+      background: #fde047;
+      color: #0f172a;
+      padding: 0 3px;
+      border-radius: 3px;
+    }
+
+    .seg-chips {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.79rem;
+      color: var(--text-secondary);
+    }
+
+    .metric-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: var(--bg-card);
+      padding: 3px 9px;
+      border-radius: 6px;
+      border: 1px solid var(--border-color);
+      font-weight: 600;
+    }
+
+    .check-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      border: 1.5px solid var(--border-strong);
+      background: var(--bg-card);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      color: transparent;
+      font-weight: 800;
+      transition: var(--transition);
+    }
+
+    .check-btn.checked {
+      background: var(--emerald-primary);
+      border-color: var(--emerald-primary);
+      color: #ffffff;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 32px 16px;
+      color: var(--text-muted);
+      font-size: 0.9rem;
+    }
+
+    /* ==========================================================================
+       8. 토스트 알림 (alert() 대체)
+       ========================================================================== */
+    .toast-container {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-width: calc(100vw - 40px);
+    }
+
+    .toast {
+      background: var(--bg-card);
+      color: var(--text-primary);
+      border: 1px solid var(--border-strong);
+      border-left: 4px solid var(--brand-primary);
+      border-radius: var(--radius-sm);
+      padding: 11px 14px;
+      box-shadow: var(--shadow-md);
+      font-size: 0.82rem;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      animation: toastSlide 0.2s ease;
+    }
+
+    .toast.success { border-left-color: var(--emerald-primary); }
+    .toast.warning { border-left-color: var(--amber-primary); }
+    .toast.danger { border-left-color: var(--danger-primary); }
+
+    @keyframes toastSlide {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body>
+  <!-- ========================================================================
+       상단 헤더: 앱 타이틀, 데이터 소스 상태 배지, 마지막 갱신 시각, 새로고침
+       ======================================================================== -->
+  <header class="app-header">
+    <div class="container header-inner">
+      <div class="brand-group">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="13" r="8"></circle>
+            <path d="M12 9v4l2.5 2.5"></path>
+            <path d="M5 3 2 6"></path>
+            <path d="m22 6-3-3"></path>
+          </svg>
+        </div>
+        <div class="brand-titles">
+          <h1>
+            등교 시간 &amp; 만보계 알람
+            <span id="dataSourceBadge" class="source-badge is-sample">「샘플 데이터」</span>
+          </h1>
+          <p class="brand-sub" id="routeSubtitle">생활관(기숙사) → 강원대 원주캠퍼스 w6</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <div class="updated-chip tabular-nums" title="경로 데이터 마지막 갱신 시각">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <circle cx="12" cy="12" r="10"></circle>
+            <polyline points="12 6 12 12 16 14"></polyline>
+          </svg>
+          <span>마지막 갱신: <strong id="lastUpdatedText">-</strong></span>
+        </div>
+
+        <button type="button" id="refreshBtn" class="btn btn-primary" title="경로 데이터 다시 불러오기">
+          <svg id="refreshIcon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+            <path d="M3 3v5h5"></path>
+            <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"></path>
+            <path d="M16 16h5v5"></path>
+          </svg>
+          <span>새로고침</span>
+        </button>
+
+        <button type="button" id="themeToggleBtn" class="btn btn-outline btn-icon" title="라이트/다크 모드 전환" aria-label="테마 전환">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-stack">
+    <!-- 백엔드/데이터 상태 안내 배너 (오류 원인 파악용) -->
+    <div id="statusNoticeBanner" class="status-notice" role="status">
+      <span id="statusNoticeText">데이터 연결 상태를 확인하는 중입니다...</span>
+      <span class="pill pill-amber">폴백 안내</span>
+    </div>
+
+    <!-- ======================================================================
+         총 소요 시간이 20분(1200초) 이상일 때 자동으로 강조 표시되는 경고 배너
+         ====================================================================== -->
+    <div id="longCommuteBanner" class="long-commute-banner" role="alert">
+      <div class="banner-left">
+        <div class="banner-badge-icon">!</div>
+        <div>
+          <strong style="font-size: 0.94rem; color: var(--danger-text);" id="longCommuteTitle">
+            장시간 도보 등교 주의 (총 소요 시간 20분 이상)
+          </strong>
+          <p style="font-size: 0.8rem; color: var(--text-secondary); margin-top: 2px;">
+            예상 도보 시간이 20분 이상으로 길어 지각 위험이 높습니다. 여유 시간을 충분히 확보해 일찍 출발하세요!
+          </p>
+        </div>
+      </div>
+      <span class="pill pill-danger tabular-nums" id="longCommuteBadge">20분+ 장시간</span>
+    </div>
+
+    <!-- ======================================================================
+         핵심 경로 요약 지표 (총 이동 거리 / 총 예상 도보 소요 시간 / 예상 걸음 수)
+         ====================================================================== -->
+    <section class="kpi-grid" aria-label="경로 핵심 요약">
+      <div class="kpi-card">
+        <div class="kpi-top">
+          <span>총 이동 거리 (totalDistance)</span>
+          <span class="pill pill-blue">도보 경로</span>
+        </div>
+        <div class="kpi-value tabular-nums" id="kpiDistance">0 m</div>
+        <div class="kpi-foot tabular-nums">
+          <span id="kpiDistanceKm">0.00 km</span>
+          <span id="kpiSegmentCount">0개 구간</span>
+        </div>
+      </div>
+
+      <div class="kpi-card" id="kpiTimeCard">
+        <div class="kpi-top">
+          <span>총 예상 도보 시간 (totalTime)</span>
+          <span class="pill pill-blue" id="kpiTimeBadge">20분 미만</span>
+        </div>
+        <div class="kpi-value tabular-nums" id="kpiTime">0초</div>
+        <div class="kpi-foot tabular-nums">
+          <span id="kpiTimeSeconds">총 0초 소요</span>
+          <span id="kpiAvgPace">평균 보행 속도 기준</span>
+        </div>
+      </div>
+
+      <div class="kpi-card">
+        <div class="kpi-top">
+          <span>예상 걸음 수 (보폭 환산)</span>
+          <span class="pill pill-green" id="kpiStrideBadge">보폭 0.70m</span>
+        </div>
+        <div class="kpi-value tabular-nums" id="kpiSteps">0 보</div>
+        <div class="kpi-foot tabular-nums">
+          <span id="kpiCalories">약 0 kcal 소모</span>
+          <span id="kpiGoalShare">일일 만보의 0%</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         실물 지도 카드: 높이 320px이 지정된 <div id="map_div"> (Leaflet + CARTO/Esri)
+         ====================================================================== -->
+    <section class="card" aria-label="캠퍼스 실물 도보 경로 지도">
+      <div class="card-header">
+        <h2 class="card-title">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="var(--brand-primary)" stroke-width="2.2">
+            <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"></polygon>
+            <line x1="9" y1="3" x2="9" y2="18"></line>
+            <line x1="15" y1="6" x2="15" y2="21"></line>
+          </svg>
+          <span>실물 캠퍼스 경로 지도</span>
+        </h2>
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+          <span class="pill pill-blue tabular-nums" id="mapCoordSummary">SP · GP · EP 표시</span>
+          <button type="button" id="fitMapBoundsBtn" class="btn btn-outline" style="padding: 5px 10px; min-height: 32px; font-size: 0.78rem;">
+            경로 전체 보기
+          </button>
+        </div>
+      </div>
+
+      <!-- 지도 클릭 핀 지정 모드 및 캠퍼스 빠른 목적지 -->
+      <div class="map-controls-bar">
+        <div class="map-mode-group" id="mapClickModeGroup">
+          <button type="button" class="map-mode-btn active" data-map-mode="view">지도 이동/조회</button>
+          <button type="button" class="map-mode-btn" data-map-mode="start">● 클릭으로 출발지(SP) 지정</button>
+          <button type="button" class="map-mode-btn" data-map-mode="end">● 클릭으로 도착지(EP) 지정</button>
+        </div>
+
+        <div class="chip-row" id="campusDestChips">
+          <button type="button" class="chip-btn active" data-name="강원대 원주캠퍼스 w6" data-lat="37.30515" data-lon="127.92512">도착: 공학관(w6)</button>
+          <button type="button" class="chip-btn" data-name="원주캠퍼스 중앙도서관" data-lat="37.30535" data-lon="127.92285">도착: 중앙도서관</button>
+          <button type="button" class="chip-btn" data-name="원주캠퍼스 학생회관" data-lat="37.30482" data-lon="127.92340">도착: 학생회관</button>
+        </div>
+      </div>
+
+      <!-- 요구사항: 높이 320px이 지정된 <div id="map_div"> -->
+      <div id="map_div"></div>
+
+      <div class="map-legend-bar">
+        <div class="legend-items">
+          <span><i class="legend-dot" style="background:#2563eb;"></i><strong>SP</strong> 출발지</span>
+          <span><i class="legend-dot" style="background:#7c3aed;"></i><strong>GP</strong> 경유지</span>
+          <span><i class="legend-dot" style="background:#dc2626;"></i><strong>EP</strong> 도착지</span>
+          <span><strong style="color:#2563eb;">━━</strong> 이동 경로선 (Polyline)</span>
+        </div>
+        <span class="tabular-nums" id="activeCoordsText" style="font-size: 0.74rem; color: var(--text-muted);">
+          SP(37.30562, 127.92145) → EP(37.30515, 127.92512)
+        </span>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         메인 2단 대시보드: 좌(출발 알람 계산기) / 우(만보계 진행률)
+         ====================================================================== -->
+    <section class="dashboard-grid">
+      <!-- 좌측: 목표 도착(등교) 시각 입력 -> 출발 알람 시각 계산 -->
+      <article class="card">
+        <div class="card-header">
+          <h2 class="card-title">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="var(--brand-primary)" stroke-width="2.3">
+              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+              <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+            </svg>
+            <span>출발 알람 시각 계산기</span>
+          </h2>
+          <label class="toggle-label" title="출발 알람 활성화">
+            <input type="checkbox" id="alarmEnabledToggle" checked style="display: none;" />
+            <span class="toggle-switch"></span>
+            <span id="alarmToggleText">알람 ON</span>
+          </label>
+        </div>
+
+        <div class="alarm-hero" id="alarmHeroBox">
+          <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+            <span style="font-size: 0.82rem; font-weight: 800; color: var(--brand-primary);">
+              ⏰ 권장 출발 알람 시각
+            </span>
+            <span class="pill pill-blue tabular-nums" id="alarmCountdownBadge">계산 중...</span>
+          </div>
+
+          <div class="alarm-time-row">
+            <div class="alarm-clock tabular-nums">
+              <span class="alarm-clock-main" id="departureTimeMain">08:47</span>
+              <span class="alarm-clock-sec" id="departureTimeSec">:30</span>
+            </div>
+            <button type="button" id="testAlarmBtn" class="btn btn-outline" style="padding: 6px 11px; min-height: 34px; font-size: 0.78rem;">
+              🔔 알람음 테스트
+            </button>
+          </div>
+
+          <div class="formula-box tabular-nums" id="alarmFormulaText">
+            목표 도착 09:00 − 도보 7분 30초 − 여유 5분 = <strong>08:47:30 출발</strong>
+          </div>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="field-group">
+            <label for="targetArrivalInput">목표 도착(등교) 시각</label>
+            <input type="time" id="targetArrivalInput" class="text-input tabular-nums" value="09:00" />
+          </div>
+          <div class="field-group">
+            <label for="bufferMinutesInput">여유 시간 (분)</label>
+            <div class="stepper">
+              <button type="button" id="bufferMinusBtn" aria-label="여유 시간 1분 감소">−</button>
+              <input type="number" id="bufferMinutesInput" class="tabular-nums" value="5" min="0" max="180" />
+              <button type="button" id="bufferPlusBtn" aria-label="여유 시간 1분 증가">+</button>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div style="font-size: 0.75rem; font-weight: 700; color: var(--text-muted); margin-bottom: 6px;">
+            교시별 빠른 목표 시각
+          </div>
+          <div class="chip-row" id="classPresetChips">
+            <button type="button" class="chip-btn active" data-time="09:00">1교시 09:00</button>
+            <button type="button" class="chip-btn" data-time="10:30">2교시 10:30</button>
+            <button type="button" class="chip-btn" data-time="12:00">3교시 12:00</button>
+            <button type="button" class="chip-btn" data-time="13:30">4교시 13:30</button>
+            <button type="button" class="chip-btn" data-time="15:00">5교시 15:00</button>
+          </div>
+        </div>
+
+        <div class="timeline-wrap">
+          <div class="timeline-bar">
+            <div class="timeline-walk" id="timelineWalkBar" style="width: 60%;"></div>
+            <div class="timeline-buffer" id="timelineBufferBar" style="width: 40%;"></div>
+          </div>
+          <div class="timeline-labels tabular-nums">
+            <span id="legendDepart">출발 08:47</span>
+            <span id="legendRatio">도보 60% · 여유 40%</span>
+            <span id="legendArrive">도착 09:00</span>
+          </div>
+        </div>
+      </article>
+
+      <!-- 우측: 보폭 기준 예상 걸음 수 & 만보계 진행률 -->
+      <article class="card">
+        <div class="card-header">
+          <h2 class="card-title">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="var(--emerald-primary)" stroke-width="2.3">
+              <path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z"></path>
+              <path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0Z"></path>
+            </svg>
+            <span>만보계 진행률 &amp; 보폭 환산</span>
+          </h2>
+          <span class="pill pill-green tabular-nums" id="routeStepsPill">등교 예상 743보</span>
+        </div>
+
+        <div class="pedometer-hero">
+          <div class="ring-box">
+            <svg width="104" height="104" viewBox="0 0 104 104">
+              <circle cx="52" cy="52" r="43" fill="none" stroke="var(--border-color)" stroke-width="10"></circle>
+              <circle
+                id="pedometerRing"
+                cx="52"
+                cy="52"
+                r="43"
+                fill="none"
+                stroke="var(--emerald-primary)"
+                stroke-width="10"
+                stroke-linecap="round"
+                stroke-dasharray="270.18"
+                stroke-dashoffset="250"
+                transform="rotate(-90 52 52)"
+                style="transition: stroke-dashoffset 0.35s ease;"
+              ></circle>
+            </svg>
+            <div class="ring-overlay tabular-nums">
+              <span class="ring-pct" id="pedometerPctText">7%</span>
+              <span class="ring-caption">만보계 진행률</span>
+            </div>
+          </div>
+
+          <div class="pedometer-info">
+            <div style="font-size: 0.78rem; font-weight: 700; color: var(--emerald-primary);">
+              등교 경로 반영 누적 걸음 수
+            </div>
+            <div class="steps-headline tabular-nums">
+              <strong id="combinedStepsText">743</strong> <span>/ <span id="dailyGoalText">10,000</span> 보</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" id="pedometerLinearBar" style="width: 7.4%;"></div>
+            </div>
+            <div style="font-size: 0.76rem; color: var(--text-secondary);" class="tabular-nums" id="pedometerDetailText">
+              기존 0보 + 등교 예상 743보 (목표까지 9,257보 남음)
+            </div>
+          </div>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="field-group">
+            <label for="strideLengthInput">나의 보폭 (m, 기본 0.7m)</label>
+            <div class="stepper">
+              <button type="button" id="strideMinusBtn" aria-label="보폭 0.05m 감소">−</button>
+              <input type="number" id="strideLengthInput" class="tabular-nums" step="0.01" min="0.3" max="1.5" value="0.70" />
+              <button type="button" id="stridePlusBtn" aria-label="보폭 0.05m 증가">+</button>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label for="existingStepsInput">오늘 이미 걸은 걸음 (보)</label>
+            <input type="number" id="existingStepsInput" class="text-input tabular-nums" step="100" min="0" max="100000" value="0" />
+          </div>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="field-group">
+            <label for="dailyGoalInput">일일 만보계 목표 (보)</label>
+            <input type="number" id="dailyGoalInput" class="text-input tabular-nums" step="500" min="1000" max="50000" value="10000" />
+          </div>
+          <div class="field-group">
+            <label>보폭 빠른 선택</label>
+            <div class="chip-row" id="stridePresetChips">
+              <button type="button" class="chip-btn" data-stride="0.62">0.62m</button>
+              <button type="button" class="chip-btn active" data-stride="0.70">0.70m</button>
+              <button type="button" class="chip-btn" data-stride="0.78">0.78m</button>
+            </div>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <!-- ======================================================================
+         구간별 경로 안내 목록 (description, distance, time) & 검색/필터
+         ====================================================================== -->
+    <section class="card" aria-label="구간별 경로 안내 목록">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="var(--brand-primary)" stroke-width="2.3">
+              <line x1="8" y1="6" x2="21" y2="6"></line>
+              <line x1="8" y1="12" x2="21" y2="12"></line>
+              <line x1="8" y1="18" x2="21" y2="18"></line>
+              <line x1="3" y1="6" x2="3.01" y2="6"></line>
+              <line x1="3" y1="12" x2="3.01" y2="12"></line>
+              <line x1="3" y1="18" x2="3.01" y2="18"></line>
+            </svg>
+            <span>구간별 경로 안내 목록</span>
+          </h2>
+          <p style="font-size: 0.77rem; color: var(--text-muted); margin-top: 2px;">
+            항목을 클릭하면 위 실물 지도에서 해당 위치로 이동하며, 걸음 수가 많은 구간은 주황색으로 강조 표시됩니다.
+          </p>
+        </div>
+        <span class="pill pill-blue tabular-nums" id="filteredCountBadge">표시 5 / 전체 5개</span>
+      </div>
+
+      <div class="filter-bar">
+        <div class="search-wrap">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input type="text" id="segmentSearchInput" class="search-input" placeholder="안내 문구(예: 순환 보행로, 횡단보도, 계단, w6) 검색..." />
+        </div>
+
+        <div class="filter-tabs" id="segmentFilterTabs" role="tablist">
+          <button type="button" class="filter-tab active" data-filter="all">전체</button>
+          <button type="button" class="filter-tab" data-filter="line">보행 구간</button>
+          <button type="button" class="filter-tab" data-filter="point">출발·경유·도착</button>
+          <button type="button" class="filter-tab" data-filter="highSteps">걸음 많은 구간</button>
+        </div>
+      </div>
+
+      <div class="segment-list" id="segmentListContainer"></div>
+    </section>
+  </main>
+
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <script>
+    /**
+     * ==========================================================================
+     * 1. 내장 폴백 샘플 데이터 (API 및 로컬 JSON 모두 실패 시 사용)
+     *    - 보안 규칙 준수: HTML 파일 내부에는 어떠한 API 키도 포함하지 않음
+     * ==========================================================================
+     */
+    const SAMPLE_ROUTE_DATA = {
+      "type": "FeatureCollection",
+      "features": [
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "Point",
+            "coordinates": [127.92145, 37.30562]
+          },
+          "properties": {
+            "totalDistance": 520,
+            "totalTime": 450,
+            "pointType": "SP",
+            "turnType": 200,
+            "name": "생활관(기숙사)",
+            "description": "강원대 원주캠퍼스 생활관(기숙사)에서 출발"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [127.92145, 37.30562],
+              [127.92205, 37.30525],
+              [127.92268, 37.30492]
+            ]
+          },
+          "properties": {
+            "description": "캠퍼스 순환 보행로를 따라 210m 이동",
+            "distance": 210,
+            "time": 180,
+            "turnType": 11
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "Point",
+            "coordinates": [127.92268, 37.30492]
+          },
+          "properties": {
+            "pointType": "GP",
+            "turnType": 211,
+            "name": "학생회관 앞 횡단보도",
+            "description": "학생회관 앞 횡단보도를 건너 w6 방면으로 직진"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [127.92268, 37.30492],
+              [127.92355, 37.30482],
+              [127.92440, 37.30500],
+              [127.92512, 37.30515]
+            ]
+          },
+          "properties": {
+            "description": "w6 진입 계단 및 오르막 보행로를 따라 310m 이동",
+            "distance": 310,
+            "time": 270,
+            "turnType": 12
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "Point",
+            "coordinates": [127.92512, 37.30515]
+          },
+          "properties": {
+            "pointType": "EP",
+            "turnType": 201,
+            "name": "강원대 원주캠퍼스 w6",
+            "description": "강원대 원주캠퍼스 w6 도착"
+          }
+        }
+      ]
+    };
+
+    /**
+     * ==========================================================================
+     * 2. 숫자 변환 및 포맷팅 유틸리티
+     * ==========================================================================
+     */
+    function toNumber(val, fallback = 0) {
+      const num = Number(val);
+      return Number.isFinite(num) ? num : fallback;
+    }
+
+    function formatDurationKorean(totalSeconds) {
+      const sec = Math.max(0, Math.round(toNumber(totalSeconds, 0)));
+      const hours = Math.floor(sec / 3600);
+      const mins = Math.floor((sec % 3600) / 60);
+      const remSec = sec % 60;
+
+      const parts = [];
+      if (hours > 0) parts.push(`${hours}시간`);
+      if (mins > 0) parts.push(`${mins}분`);
+      if (remSec > 0 && hours === 0) parts.push(`${remSec}초`);
+      return parts.length > 0 ? parts.join(" ") : "0초";
+    }
+
+    function formatDateTime(date) {
+      const pad = (n) => String(n).padStart(2, "0");
+      return `${date.getFullYear()}.${pad(date.getMonth() + 1)}.${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+    }
+
+    function escapeHtml(text) {
+      return String(text ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function highlightSearchTerm(text, query) {
+      const safe = escapeHtml(text);
+      const trimmed = query.trim();
+      if (!trimmed) return safe;
+      const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      return safe.replace(new RegExp(`(${escaped})`, "gi"), "<mark>$1</mark>");
+    }
+
+    function getTurnInfo(turnType, pointType) {
+      const code = toNumber(turnType, -1);
+      if (pointType === "SP" || code === 200) return { label: "출발지 (SP)", badge: "SP" };
+      if (pointType === "EP" || code === 201) return { label: "도착지 (EP)", badge: "EP" };
+      if (pointType === "GP") return { label: "경유지 (GP)", badge: "GP" };
+
+      const turnDictionary = {
+        11: { label: "직진", badge: "↑" },
+        12: { label: "좌회전", badge: "↰" },
+        13: { label: "우회전", badge: "↱" },
+        14: { label: "U턴", badge: "↺" },
+        125: { label: "육교", badge: "🌉" },
+        126: { label: "지하보도", badge: "🚇" },
+        127: { label: "계단", badge: "🪜" },
+        211: { label: "횡단보도", badge: "🚸" }
+      };
+
+      if (turnDictionary[code]) return turnDictionary[code];
+      return { label: "도보 이동", badge: "🚶" };
+    }
+
+    function showToast(message, type = "info") {
+      const container = document.getElementById("toastContainer");
+      if (!container) return;
+      const el = document.createElement("div");
+      el.className = `toast ${type}`;
+      el.innerHTML = `
+        <span>${escapeHtml(message)}</span>
+        <button type="button" style="font-weight:800; color:var(--text-muted); padding:2px 6px;" aria-label="닫기">✕</button>
+      `;
+      el.querySelector("button").addEventListener("click", () => el.remove());
+      container.appendChild(el);
+      setTimeout(() => {
+        if (el.parentNode) el.remove();
+      }, 4200);
+    }
+
+    function setStatusNotice(text) {
+      const banner = document.getElementById("statusNoticeBanner");
+      const textEl = document.getElementById("statusNoticeText");
+      if (!banner || !textEl) return;
+      if (!text) {
+        banner.classList.remove("visible");
+        return;
+      }
+      textEl.textContent = text;
+      banner.classList.add("visible");
+    }
+
+    function playAlarmChime() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const freqs = [523.25, 659.25, 783.99, 1046.5];
+        freqs.forEach((f, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(f, ctx.currentTime + idx * 0.14);
+
+          gain.gain.setValueAtTime(0.001, ctx.currentTime + idx * 0.14);
+          gain.gain.exponentialRampToValueAtTime(0.18, ctx.currentTime + idx * 0.14 + 0.03);
+          gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + idx * 0.14 + 0.45);
+
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(ctx.currentTime + idx * 0.14);
+          osc.stop(ctx.currentTime + idx * 0.14 + 0.48);
+        });
+      } catch (e) {
+        console.warn("오디오 재생 제한:", e);
+      }
+    }
+
+    /**
+     * ==========================================================================
+     * 3. 애플리케이션 상태(State) 정의
+     * ==========================================================================
+     */
+    const appState = {
+      isSampleData: true,
+      sourceLabel: "샘플 데이터",
+      totalDistance: 520,
+      totalTime: 450,
+      startPoint: { name: "생활관(기숙사)", lat: 37.30562, lon: 127.92145 },
+      endPoint: { name: "강원대 원주캠퍼스 w6", lat: 37.30515, lon: 127.92512 },
+      segments: [],
+      lastUpdated: null,
+
+      // 지도 클릭 핀 지정 모드 ('view' | 'start' | 'end')
+      mapClickMode: "view",
+
+      // 알람 및 만보계 사용자 설정
+      targetArrival: "09:00",
+      bufferMinutes: 5,
+      alarmEnabled: true,
+      alarmTriggeredKey: "",
+
+      strideLength: 0.70,
+      existingSteps: 0,
+      dailyGoal: 10000,
+      completedSegmentIds: new Set(),
+
+      // 검색 및 필터
+      searchQuery: "",
+      activeFilter: "all",
+
+      // Leaflet 지도 인스턴스 및 레이어 그룹
+      leafletMap: null,
+      routeLayerGroup: null,
+      markerByUid: new Map(),
+      polylineByUid: new Map()
+    };
+
+    /**
+     * ==========================================================================
+     * 4. GeoJSON 응답 파싱 및 3단계 데이터 페치 파이프라인
+     *    1) POST /api/route (404 시 POST /api/ride 보조 시도)
+     *    2) GET ./sample_route.json
+     *    3) 내장 SAMPLE_ROUTE_DATA (「샘플 데이터」 표시)
+     * ==========================================================================
+     */
+    function parseGeoJsonFeatureCollection(geoJson, isSample, sourceLabel) {
+      if (!geoJson || geoJson.type !== "FeatureCollection" || !Array.isArray(geoJson.features) || geoJson.features.length === 0) {
+        throw new Error("유효한 GeoJSON FeatureCollection 구조가 아닙니다.");
+      }
+
+      const features = geoJson.features;
+      const firstProps = features[0].properties || {};
+
+      // 첫 번째 feature.properties에서 totalDistance, totalTime 숫자 변환 추출
+      let totalDistance = toNumber(firstProps.totalDistance, 0);
+      let totalTime = toNumber(firstProps.totalTime, 0);
+
+      // 첫 번째 feature에 누락된 경우 구간 합산으로 보완
+      if (totalDistance === 0 || totalTime === 0) {
+        let sumDist = 0;
+        let sumTime = 0;
+        features.forEach((f) => {
+          const p = f.properties || {};
+          sumDist += toNumber(p.distance, 0);
+          sumTime += toNumber(p.time, 0);
+        });
+        if (totalDistance === 0) totalDistance = sumDist;
+        if (totalTime === 0) totalTime = sumTime;
+      }
+
+      let startName = appState.startPoint.name;
+      let endName = appState.endPoint.name;
+
+      const parsedSegments = features.map((feature, index) => {
+        const props = feature.properties || {};
+        const geom = feature.geometry || {};
+        const pointType = String(props.pointType || "").toUpperCase();
+        const turnType = props.turnType !== undefined ? toNumber(props.turnType, -1) : -1;
+        const distance = toNumber(props.distance, 0);
+        const time = toNumber(props.time, 0);
+        const name = String(props.name || "");
+        const description = String(props.description || name || "경로 안내");
+
+        if (pointType === "SP" && name) startName = name;
+        if (pointType === "EP" && name) endName = name;
+
+        return {
+          uid: index,
+          geomType: String(geom.type || "Unknown"),
+          coordinates: geom.coordinates || null,
+          description,
+          name,
+          distance,
+          time,
+          pointType,
+          turnType
+        };
+      });
+
+      appState.isSampleData = isSample;
+      appState.sourceLabel = sourceLabel;
+      appState.totalDistance = totalDistance;
+      appState.totalTime = totalTime;
+      appState.startPoint.name = startName;
+      appState.endPoint.name = endName;
+      appState.segments = parsedSegments;
+      appState.completedSegmentIds.clear();
+      appState.lastUpdated = new Date();
+    }
+
+    async function postRouteEndpoint(endpointUrl, payload) {
+      const res = await fetch(endpointUrl, {
+        method: "POST",
+        headers: {
+          "Accept": "application/json",
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify(payload)
+      });
+
+      if (!res.ok) {
+        let detailMsg = `HTTP ${res.status}`;
+        try {
+          const errJson = await res.json();
+          if (errJson && (errJson.message || errJson.error)) {
+            detailMsg = `${res.status}: ${errJson.message || errJson.error}`;
+          }
+        } catch {}
+        const err = new Error(detailMsg);
+        err.status = res.status;
+        throw err;
+      }
+
+      return res.json();
+    }
+
+    async function loadCommuteRouteData() {
+      const refreshIcon = document.getElementById("refreshIcon");
+      if (refreshIcon) refreshIcon.classList.add("spin");
+
+      const requestPayload = {
+        startX: appState.startPoint.lon,
+        startY: appState.startPoint.lat,
+        endX: appState.endPoint.lon,
+        endY: appState.endPoint.lat,
+        startName: appState.startPoint.name,
+        endName: appState.endPoint.name
+      };
+
+      let backendFailureReason = "";
+
+      try {
+        // 1단계: Vercel 백엔드 엔드포인트(/api/route)로 POST 요청 시도 (404일 경우 /api/ride 보조 시도)
+        let apiGeoJson;
+        try {
+          apiGeoJson = await postRouteEndpoint("/api/route", requestPayload);
+        } catch (firstErr) {
+          if (firstErr.status === 404) {
+            apiGeoJson = await postRouteEndpoint("/api/ride", requestPayload);
+          } else {
+            throw firstErr;
+          }
+        }
+
+        parseGeoJsonFeatureCollection(apiGeoJson, false, "실시간 경로 API");
+        setStatusNotice("");
+        showToast("백엔드 API에서 최신 보행자 경로를 불러왔습니다.", "success");
+      } catch (apiError) {
+        backendFailureReason = apiError?.message || "API 연결 실패";
+
+        // 2단계: 실패 시 ./sample_route.json 파일 fetch 시도
+        try {
+          const jsonResponse = await fetch("./sample_route.json", { cache: "no-store" });
+          if (!jsonResponse.ok) {
+            throw new Error(`./sample_route.json 응답 오류 (HTTP ${jsonResponse.status})`);
+          }
+
+          const localGeoJson = await jsonResponse.json();
+          parseGeoJsonFeatureCollection(localGeoJson, false, "로컬 JSON");
+          setStatusNotice(`백엔드 API(${backendFailureReason}) 대신 로컬 ./sample_route.json 파일을 불러왔습니다.`);
+          showToast("./sample_route.json 파일에서 경로 데이터를 불러왔습니다.", "success");
+        } catch (jsonError) {
+          // 3단계: 둘 다 실패 시 내장 샘플 데이터로 표시 및 「샘플 데이터」 배지 표기
+          parseGeoJsonFeatureCollection(SAMPLE_ROUTE_DATA, true, "샘플 데이터");
+          setStatusNotice(`백엔드(${backendFailureReason}) 및 ./sample_route.json 불러오기 실패 → 내장 「샘플 데이터」로 표시 중입니다.`);
+          showToast("서버 및 로컬 JSON 연결 실패 → 「샘플 데이터」로 화면을 표시합니다.", "warning");
+        }
+      } finally {
+        if (refreshIcon) refreshIcon.classList.remove("spin");
+        renderAll();
+      }
+    }
+
+    /**
+     * ==========================================================================
+     * 5. Leaflet 실물 지도 초기화 (Referer 차단 없는 CARTO Voyager + Esri 폴백)
+     * ==========================================================================
+     */
+    function toLeafletLatLng(coord) {
+      if (!Array.isArray(coord) || coord.length < 2) return null;
+      const lon = toNumber(coord[0], NaN);
+      const lat = toNumber(coord[1], NaN);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+      return [lat, lon]; // GeoJSON [lon, lat] -> Leaflet [lat, lon]
+    }
+
+    function setMapClickMode(mode) {
+      appState.mapClickMode = mode;
+      document.querySelectorAll("#mapClickModeGroup .map-mode-btn").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.mapMode === mode);
+      });
+      const mapEl = document.getElementById("map_div");
+      if (mapEl) {
+        mapEl.style.cursor = mode === "view" ? "" : "crosshair";
+      }
+    }
+
+    function initLeafletMap() {
+      const mapEl = document.getElementById("map_div");
+      if (!mapEl) return;
+
+      if (typeof L === "undefined") {
+        mapEl.innerHTML = `<div class="empty-state">지도를 불러오지 못했습니다. 네트워크 연결 또는 브라우저 차단 설정을 확인해주세요.</div>`;
+        return;
+      }
+
+      const map = L.map("map_div", {
+        center: [37.30525, 127.92328],
+        zoom: 16,
+        zoomControl: true
+      });
+
+      // 로컬 file:// 및 미리보기 창에서도 HTTP 403 차단 없이 실물 지도를 불러오는 타일 서버
+      const primaryTileUrl = "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png";
+      const fallbackTileUrl = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}";
+
+      const tileLayer = L.tileLayer(primaryTileUrl, {
+        subdomains: "abcd",
+        maxZoom: 19,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
+      }).addTo(map);
+
+      let switchedToFallback = false;
+      tileLayer.on("tileerror", () => {
+        if (!switchedToFallback) {
+          switchedToFallback = true;
+          tileLayer.setUrl(fallbackTileUrl);
+        }
+      });
+
+      // 실물 지도 클릭 시 출발지(SP) 또는 도착지(EP) 지정
+      map.on("click", (e) => {
+        if (appState.mapClickMode === "view") return;
+        const lat = Number(e.latlng.lat.toFixed(5));
+        const lon = Number(e.latlng.lng.toFixed(5));
+
+        if (appState.mapClickMode === "start") {
+          appState.startPoint = { name: `지도 출발지 (${lat}, ${lon})`, lat, lon };
+          showToast(`출발지(SP)를 (${lat}, ${lon})로 변경했습니다.`, "info");
+        } else if (appState.mapClickMode === "end") {
+          appState.endPoint = { name: `지도 도착지 (${lat}, ${lon})`, lat, lon };
+          showToast(`도착지(EP)를 (${lat}, ${lon})로 변경했습니다.`, "info");
+        }
+
+        setMapClickMode("view");
+        loadCommuteRouteData();
+      });
+
+      appState.leafletMap = map;
+      appState.routeLayerGroup = L.featureGroup().addTo(map);
+
+      window.addEventListener("resize", () => {
+        if (appState.leafletMap) {
+          appState.leafletMap.invalidateSize();
+        }
+      });
+    }
+
+    function renderLeafletRouteMap() {
+      const map = appState.leafletMap;
+      const layerGroup = appState.routeLayerGroup;
+      if (!map || !layerGroup) return;
+
+      layerGroup.clearLayers();
+      appState.markerByUid.clear();
+      appState.polylineByUid.clear();
+
+      let spCount = 0;
+      let gpCount = 0;
+      let epCount = 0;
+
+      appState.segments.forEach((seg) => {
+        if (seg.geomType === "LineString" && Array.isArray(seg.coordinates)) {
+          const latLngs = seg.coordinates
+            .map((pt) => toLeafletLatLng(pt))
+            .filter(Boolean);
+
+          if (latLngs.length >= 2) {
+            // 외곽선(Casing) + 메인 경로선(Polyline)
+            L.polyline(latLngs, {
+              color: "#1e3a8a",
+              weight: 8,
+              opacity: 0.25,
+              lineCap: "round",
+              lineJoin: "round"
+            }).addTo(layerGroup);
+
+            const poly = L.polyline(latLngs, {
+              color: "#2563eb",
+              weight: 5,
+              opacity: 0.92,
+              lineCap: "round",
+              lineJoin: "round"
+            }).addTo(layerGroup);
+
+            const stride = Math.max(0.3, toNumber(appState.strideLength, 0.7));
+            const steps = Math.round(seg.distance / stride);
+            poly.bindPopup(`
+              <div style="font-size:12px; line-height:1.45;">
+                <strong>도보 이동 구간</strong><br/>
+                ${escapeHtml(seg.description)}<br/>
+                <span style="color:#2563eb; font-weight:700;">거리 ${seg.distance}m · ${formatDurationKorean(seg.time)} · 약 ${steps.toLocaleString()}보</span>
+              </div>
+            `);
+
+            appState.polylineByUid.set(seg.uid, poly);
+          }
+        } else if (seg.geomType === "Point" && Array.isArray(seg.coordinates)) {
+          const latLng = toLeafletLatLng(seg.coordinates);
+          if (!latLng) return;
+
+          const pType = seg.pointType; // "SP" | "GP" | "EP" | "" (TMAP 일반 회전 지점)
+          let marker;
+
+          if (pType === "SP" || pType === "GP" || pType === "EP") {
+            let markerClass = "marker-gp";
+            let roleTitle = "경유지 (GP)";
+
+            if (pType === "SP") {
+              markerClass = "marker-sp";
+              roleTitle = "출발지 (SP)";
+              spCount++;
+            } else if (pType === "EP") {
+              markerClass = "marker-ep";
+              roleTitle = "도착지 (EP)";
+              epCount++;
+            } else {
+              gpCount++;
+            }
+
+            const icon = L.divIcon({
+              className: "",
+              html: `<div class="leaflet-custom-marker ${markerClass}" style="width:32px; height:32px;">${escapeHtml(pType)}</div>`,
+              iconSize: [32, 32],
+              iconAnchor: [16, 16],
+              popupAnchor: [0, -16]
+            });
+
+            marker = L.marker(latLng, { icon }).addTo(layerGroup);
+            marker.bindPopup(`
+              <div style="font-size:12px; line-height:1.45;">
+                <strong>[${escapeHtml(roleTitle)}] ${escapeHtml(seg.name || "")}</strong><br/>
+                ${escapeHtml(seg.description)}<br/>
+                <span style="color:#64748b;">위도 ${latLng[0].toFixed(5)}, 경도 ${latLng[1].toFixed(5)}</span>
+              </div>
+            `);
+          } else {
+            // TMAP API의 일반 방향 전환 지점(PP 등)은 작은 안내 점으로 깔끔하게 표시
+            const turnInfo = getTurnInfo(seg.turnType, "");
+            const dotIcon = L.divIcon({
+              className: "",
+              html: `<div class="leaflet-turn-dot"></div>`,
+              iconSize: [12, 12],
+              iconAnchor: [6, 6],
+              popupAnchor: [0, -8]
+            });
+
+            marker = L.marker(latLng, { icon: dotIcon }).addTo(layerGroup);
+            marker.bindPopup(`
+              <div style="font-size:12px; line-height:1.45;">
+                <strong>[${escapeHtml(turnInfo.label)}]</strong><br/>
+                ${escapeHtml(seg.description)}
+              </div>
+            `);
+          }
+
+          appState.markerByUid.set(seg.uid, marker);
+        }
+      });
+
+      document.getElementById("mapCoordSummary").textContent =
+        `출발 ${spCount} · 경유 ${gpCount} · 도착 ${epCount}`;
+      document.getElementById("activeCoordsText").textContent =
+        `SP(${appState.startPoint.lat.toFixed(5)}, ${appState.startPoint.lon.toFixed(5)}) → EP(${appState.endPoint.lat.toFixed(5)}, ${appState.endPoint.lon.toFixed(5)})`;
+
+      setTimeout(() => {
+        map.invalidateSize();
+        const bounds = layerGroup.getBounds();
+        if (bounds && bounds.isValid()) {
+          map.fitBounds(bounds, { padding: [36, 36], maxZoom: 17 });
+        }
+      }, 60);
+    }
+
+    /**
+     * ==========================================================================
+     * 6. UI 전체 렌더링 함수 (헤더 / KPI / 출발 알람 / 만보계 / 구간 목록)
+     * ==========================================================================
+     */
+    function renderAll() {
+      renderHeaderAndKpis();
+      renderLeafletRouteMap();
+      renderDepartureAlarm();
+      renderPedometer();
+      renderSegmentList();
+    }
+
+    function renderHeaderAndKpis() {
+      const badge = document.getElementById("dataSourceBadge");
+      if (appState.isSampleData) {
+        badge.className = "source-badge is-sample";
+        badge.textContent = "「샘플 데이터」";
+      } else {
+        badge.className = "source-badge is-live";
+        badge.textContent = `「${appState.sourceLabel}」`;
+      }
+
+      document.getElementById("routeSubtitle").textContent =
+        `${appState.startPoint.name} → ${appState.endPoint.name}`;
+
+      if (appState.lastUpdated) {
+        document.getElementById("lastUpdatedText").textContent = formatDateTime(appState.lastUpdated);
+      }
+
+      const dist = toNumber(appState.totalDistance, 0);
+      const time = toNumber(appState.totalTime, 0);
+      const stride = Math.max(0.3, toNumber(appState.strideLength, 0.7));
+      const estimatedSteps = Math.round(dist / stride);
+      const dailyGoal = Math.max(1000, toNumber(appState.dailyGoal, 10000));
+      const goalPct = Math.round((estimatedSteps / dailyGoal) * 100);
+      const calories = Math.round(estimatedSteps * 0.035);
+
+      // 총 소요 시간 20분(1200초) 이상 강조 표시
+      const isLongCommute = time >= 1200;
+      const longBanner = document.getElementById("longCommuteBanner");
+      const timeCard = document.getElementById("kpiTimeCard");
+      const timeBadge = document.getElementById("kpiTimeBadge");
+
+      if (isLongCommute) {
+        longBanner.classList.add("visible");
+        document.getElementById("longCommuteTitle").textContent =
+          `장시간 도보 등교 주의 (총 예상 소요 시간 ${formatDurationKorean(time)})`;
+        document.getElementById("longCommuteBadge").textContent = `${Math.round(time / 60)}분+ 장시간`;
+        timeCard.classList.add("highlight-long");
+        timeBadge.className = "pill pill-danger";
+        timeBadge.textContent = "20분 이상 주의";
+      } else {
+        longBanner.classList.remove("visible");
+        timeCard.classList.remove("highlight-long");
+        timeBadge.className = "pill pill-blue";
+        timeBadge.textContent = "20분 미만";
+      }
+
+      const lineCount = appState.segments.filter((s) => s.geomType === "LineString").length;
+      document.getElementById("kpiDistance").textContent = `${dist.toLocaleString()} m`;
+      document.getElementById("kpiDistanceKm").textContent = `${(dist / 1000).toFixed(2)} km`;
+      document.getElementById("kpiSegmentCount").textContent = `이동 ${lineCount}개 구간`;
+
+      document.getElementById("kpiTime").textContent = formatDurationKorean(time);
+      document.getElementById("kpiTimeSeconds").textContent = `총 ${time.toLocaleString()}초 소요`;
+
+      document.getElementById("kpiStrideBadge").textContent = `보폭 ${stride.toFixed(2)}m`;
+      document.getElementById("kpiSteps").textContent = `${estimatedSteps.toLocaleString()} 보`;
+      document.getElementById("kpiCalories").textContent = `약 ${calories} kcal 소모`;
+      document.getElementById("kpiGoalShare").textContent = `일일 목표의 ${goalPct}%`;
+    }
+
+    function renderDepartureAlarm() {
+      const [arrHour, arrMin] = (appState.targetArrival || "09:00")
+        .split(":")
+        .map((v) => toNumber(v, 0));
+
+      const walkSeconds = Math.max(0, Math.round(toNumber(appState.totalTime, 0)));
+      const bufferMinutes = Math.max(0, Math.round(toNumber(appState.bufferMinutes, 5)));
+      const bufferSeconds = bufferMinutes * 60;
+
+      const now = new Date();
+      const targetDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), arrHour, arrMin, 0);
+      const departDate = new Date(targetDate.getTime() - (walkSeconds + bufferSeconds) * 1000);
+
+      const pad = (n) => String(n).padStart(2, "0");
+      const depHHMM = `${pad(departDate.getHours())}:${pad(departDate.getMinutes())}`;
+      const depSS = `:${pad(departDate.getSeconds())}`;
+
+      document.getElementById("departureTimeMain").textContent = depHHMM;
+      document.getElementById("departureTimeSec").textContent = depSS;
+      document.getElementById("alarmFormulaText").innerHTML =
+        `목표 도착 ${escapeHtml(appState.targetArrival)} − 도보 ${formatDurationKorean(walkSeconds)} − 여유 ${bufferMinutes}분 = <strong>${depHHMM}${depSS} 출발</strong>`;
+
+      // 타임라인 비율 시각화
+      const totalLead = Math.max(1, walkSeconds + bufferSeconds);
+      const walkPct = Math.round((walkSeconds / totalLead) * 100);
+      const bufferPct = 100 - walkPct;
+      document.getElementById("timelineWalkBar").style.width = `${walkPct}%`;
+      document.getElementById("timelineBufferBar").style.width = `${bufferPct}%`;
+      document.getElementById("legendDepart").textContent = `출발 ${depHHMM}`;
+      document.getElementById("legendRatio").textContent = `도보 ${walkPct}% · 여유 ${bufferPct}%`;
+      document.getElementById("legendArrive").textContent = `도착 ${appState.targetArrival}`;
+
+      // 실시간 카운트다운 및 알람 울림 처리
+      const diffMs = departDate.getTime() - now.getTime();
+      const badge = document.getElementById("alarmCountdownBadge");
+      const hero = document.getElementById("alarmHeroBox");
+
+      if (!appState.alarmEnabled) {
+        badge.className = "pill";
+        badge.textContent = "알람 꺼짐";
+        hero.classList.remove("is-ringing");
+        return;
+      }
+
+      if (diffMs > 0) {
+        const remSec = Math.floor(diffMs / 1000);
+        const h = Math.floor(remSec / 3600);
+        const m = Math.floor((remSec % 3600) / 60);
+        const s = remSec % 60;
+        badge.className = "pill pill-blue tabular-nums";
+        badge.textContent = h > 0 ? `출발까지 ${h}시간 ${m}분 ${s}초` : `출발까지 ${m}분 ${s}초`;
+        hero.classList.remove("is-ringing");
+      } else if (diffMs >= -60000) {
+        badge.className = "pill pill-danger";
+        badge.textContent = "🔔 지금 출발할 시각입니다!";
+        hero.classList.add("is-ringing");
+
+        const minuteKey = `${now.getHours()}:${now.getMinutes()}`;
+        if (appState.alarmTriggeredKey !== minuteKey) {
+          appState.alarmTriggeredKey = minuteKey;
+          playAlarmChime();
+          showToast(`⏰ 등교 출발 알람! 지금(${depHHMM}) 출발하세요.`, "danger");
+        }
+      } else {
+        const passedMin = Math.floor(Math.abs(diffMs) / 60000);
+        badge.className = "pill pill-amber tabular-nums";
+        badge.textContent = `출발 시각 ${passedMin}분 경과`;
+        hero.classList.remove("is-ringing");
+      }
+    }
+
+    function renderPedometer() {
+      const dist = toNumber(appState.totalDistance, 0);
+      const stride = Math.max(0.3, toNumber(appState.strideLength, 0.7));
+      const routeSteps = Math.round(dist / stride);
+      const existingSteps = Math.max(0, toNumber(appState.existingSteps, 0));
+      const dailyGoal = Math.max(1000, toNumber(appState.dailyGoal, 10000));
+
+      const combinedSteps = existingSteps + routeSteps;
+      const pct = Math.min(100, (combinedSteps / dailyGoal) * 100);
+      const remainingSteps = Math.max(0, dailyGoal - combinedSteps);
+
+      const circumference = 270.18;
+      const dashOffset = circumference * (1 - pct / 100);
+
+      document.getElementById("pedometerRing").style.strokeDashoffset = dashOffset.toFixed(2);
+      document.getElementById("pedometerPctText").textContent = `${Math.round(pct)}%`;
+      document.getElementById("routeStepsPill").textContent = `등교 예상 ${routeSteps.toLocaleString()}보`;
+
+      document.getElementById("combinedStepsText").textContent = combinedSteps.toLocaleString();
+      document.getElementById("dailyGoalText").textContent = dailyGoal.toLocaleString();
+      document.getElementById("pedometerLinearBar").style.width = `${pct.toFixed(1)}%`;
+
+      document.getElementById("pedometerDetailText").textContent = remainingSteps > 0
+        ? `기존 ${existingSteps.toLocaleString()}보 + 등교 예상 ${routeSteps.toLocaleString()}보 (목표까지 ${remainingSteps.toLocaleString()}보 남음)`
+        : `기존 ${existingSteps.toLocaleString()}보 + 등교 예상 ${routeSteps.toLocaleString()}보 (일일 목표 달성!)`;
+    }
+
+    function renderSegmentList() {
+      const container = document.getElementById("segmentListContainer");
+      const stride = Math.max(0.3, toNumber(appState.strideLength, 0.7));
+      const totalRouteSteps = Math.max(1, Math.round(toNumber(appState.totalDistance, 0) / stride));
+      const keyword = appState.searchQuery.trim().toLowerCase();
+
+      // 각 구간별 걸음 수 계산 및 '걸음 수가 많은 구간' 판별
+      const enrichedSegments = appState.segments.map((seg) => {
+        const segSteps = seg.distance > 0 ? Math.round(seg.distance / stride) : 0;
+        const stepRatio = segSteps / totalRouteSteps;
+        const isHighSteps = segSteps >= 350 || (stepRatio >= 0.45 && segSteps >= 150);
+        return {
+          ...seg,
+          segSteps,
+          stepPct: Math.round(stepRatio * 100),
+          isHighSteps
+        };
+      });
+
+      const filtered = enrichedSegments.filter((seg) => {
+        if (appState.activeFilter === "line" && seg.geomType !== "LineString") return false;
+        if (appState.activeFilter === "point" && seg.geomType !== "Point") return false;
+        if (appState.activeFilter === "highSteps" && !seg.isHighSteps) return false;
+
+        if (keyword) {
+          const targetText = `${seg.description} ${seg.name} ${seg.pointType}`.toLowerCase();
+          if (!targetText.includes(keyword)) return false;
+        }
+        return true;
+      });
+
+      document.getElementById("filteredCountBadge").textContent =
+        `표시 ${filtered.length} / 전체 ${enrichedSegments.length}개`;
+
+      if (filtered.length === 0) {
+        container.innerHTML = `<div class="empty-state">조건에 일치하는 경로 안내 구간이 없습니다.</div>`;
+        return;
+      }
+
+      container.innerHTML = filtered
+        .map((seg) => {
+          const turnInfo = getTurnInfo(seg.turnType, seg.pointType);
+          let iconClass = "icon-line";
+          if (seg.pointType === "SP") iconClass = "icon-sp";
+          else if (seg.pointType === "EP") iconClass = "icon-ep";
+          else if (seg.pointType === "GP" || seg.geomType === "Point") iconClass = "icon-gp";
+
+          const isChecked = appState.completedSegmentIds.has(seg.uid);
+          const itemClass = [
+            "segment-item",
+            seg.isHighSteps ? "is-high-steps" : "",
+            isChecked ? "is-completed" : ""
+          ].filter(Boolean).join(" ");
+
+          const typeLabel = seg.geomType === "LineString"
+            ? "보행 구간"
+            : (seg.pointType || "안내 지점");
+
+          return `
+            <div class="${itemClass}" data-seg-uid="${seg.uid}">
+              <div class="seg-left">
+                <div class="seg-icon ${iconClass}" title="${escapeHtml(turnInfo.label)}">
+                  ${escapeHtml(turnInfo.badge)}
+                </div>
+                <span style="font-size: 0.68rem; font-weight: 700; color: var(--text-muted);">#${seg.uid + 1}</span>
+              </div>
+
+              <div class="seg-body">
+                <div class="seg-meta-row">
+                  <span class="pill ${seg.geomType === "LineString" ? "pill-blue" : "pill-violet"}">${escapeHtml(typeLabel)}</span>
+                  <span class="pill" style="background:var(--bg-card); border:1px solid var(--border-color); color:var(--text-secondary);">
+                    ${escapeHtml(turnInfo.label)}
+                  </span>
+                  ${seg.isHighSteps ? `<span class="pill pill-amber">🔥 걸음 많은 구간 (${seg.stepPct}%)</span>` : ""}
+                </div>
+
+                <div class="seg-desc">
+                  ${highlightSearchTerm(seg.description, appState.searchQuery)}
+                </div>
+
+                <div class="seg-chips tabular-nums">
+                  ${seg.distance > 0 ? `<span class="metric-chip">📏 거리 <strong>${seg.distance.toLocaleString()}m</strong></span>` : ""}
+                  ${seg.time > 0 ? `<span class="metric-chip">⏱️ 시간 <strong>${formatDurationKorean(seg.time)}</strong> (${seg.time}초)</span>` : ""}
+                  ${seg.segSteps > 0 ? `
+                    <span class="metric-chip" style="${seg.isHighSteps ? "border-color:var(--amber-primary); color:var(--amber-text);" : ""}">
+                      👟 예상 <strong>${seg.segSteps.toLocaleString()}보</strong>
+                    </span>
+                  ` : ""}
+                  ${seg.distance === 0 && seg.time === 0 && seg.name ? `
+                    <span style="font-size:0.75rem; color:var(--text-muted);">지점명: ${escapeHtml(seg.name)}</span>
+                  ` : ""}
+                </div>
+              </div>
+
+              ${seg.distance > 0 ? `
+                <button type="button" class="check-btn ${isChecked ? "checked" : ""}" data-check-uid="${seg.uid}" title="구간 완료 체크" aria-label="구간 완료 체크">
+                  ✓
+                </button>
+              ` : ""}
+            </div>
+          `;
+        })
+        .join("");
+    }
+
+    /**
+     * ==========================================================================
+     * 7. 이벤트 리스너 바인딩 및 초기화
+     * ==========================================================================
+     */
+    function bindEvents() {
+      // 새로고침 버튼 -> 데이터 재조회 및 마지막 갱신 시각 업데이트
+      document.getElementById("refreshBtn").addEventListener("click", () => {
+        loadCommuteRouteData();
+      });
+
+      // 라이트/다크 테마 전환
+      document.getElementById("themeToggleBtn").addEventListener("click", () => {
+        const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+        document.documentElement.setAttribute("data-theme", isDark ? "light" : "dark");
+      });
+
+      // 지도 전체 보기 버튼
+      document.getElementById("fitMapBoundsBtn").addEventListener("click", () => {
+        if (appState.leafletMap && appState.routeLayerGroup) {
+          const bounds = appState.routeLayerGroup.getBounds();
+          if (bounds && bounds.isValid()) {
+            appState.leafletMap.fitBounds(bounds, { padding: [36, 36], maxZoom: 17 });
+          }
+        }
+      });
+
+      // 지도 클릭 모드 전환 버튼
+      document.getElementById("mapClickModeGroup").addEventListener("click", (e) => {
+        const btn = e.target.closest(".map-mode-btn");
+        if (!btn) return;
+        setMapClickMode(btn.dataset.mapMode);
+      });
+
+      // 캠퍼스 주요 도착지 빠른 선택 칩
+      document.getElementById("campusDestChips").addEventListener("click", (e) => {
+        const btn = e.target.closest(".chip-btn");
+        if (!btn) return;
+        document.querySelectorAll("#campusDestChips .chip-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        appState.endPoint = {
+          name: btn.dataset.name,
+          lat: toNumber(btn.dataset.lat, 37.30515),
+          lon: toNumber(btn.dataset.lon, 127.92512)
+        };
+        loadCommuteRouteData();
+      });
+
+      // 목표 도착 시각 입력
+      const targetInput = document.getElementById("targetArrivalInput");
+      targetInput.addEventListener("input", (e) => {
+        if (e.target.value) {
+          appState.targetArrival = e.target.value;
+          appState.alarmTriggeredKey = "";
+          document.querySelectorAll("#classPresetChips .chip-btn").forEach((btn) => {
+            btn.classList.toggle("active", btn.dataset.time === e.target.value);
+          });
+          renderDepartureAlarm();
+        }
+      });
+
+      // 교시 프리셋 버튼
+      document.getElementById("classPresetChips").addEventListener("click", (e) => {
+        const btn = e.target.closest(".chip-btn");
+        if (!btn) return;
+        const timeStr = btn.dataset.time;
+        appState.targetArrival = timeStr;
+        appState.alarmTriggeredKey = "";
+        targetInput.value = timeStr;
+        document.querySelectorAll("#classPresetChips .chip-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        renderDepartureAlarm();
+      });
+
+      // 여유 시간 (분) 조절
+      const bufferInput = document.getElementById("bufferMinutesInput");
+      const setBuffer = (val) => {
+        const clamped = Math.max(0, Math.min(180, Math.round(toNumber(val, 5))));
+        appState.bufferMinutes = clamped;
+        bufferInput.value = clamped;
+        appState.alarmTriggeredKey = "";
+        renderDepartureAlarm();
+      };
+
+      bufferInput.addEventListener("input", (e) => setBuffer(e.target.value));
+      document.getElementById("bufferMinusBtn").addEventListener("click", () => setBuffer(appState.bufferMinutes - 1));
+      document.getElementById("bufferPlusBtn").addEventListener("click", () => setBuffer(appState.bufferMinutes + 1));
+
+      // 알람 ON/OFF 토글 및 테스트 버튼
+      document.getElementById("alarmEnabledToggle").addEventListener("change", (e) => {
+        appState.alarmEnabled = e.target.checked;
+        document.getElementById("alarmToggleText").textContent = appState.alarmEnabled ? "알람 ON" : "알람 OFF";
+        renderDepartureAlarm();
+      });
+
+      document.getElementById("testAlarmBtn").addEventListener("click", () => {
+        playAlarmChime();
+        showToast("🔔 등교 출발 알람음을 테스트했습니다.", "info");
+      });
+
+      // 보폭(m) 수정 (기본 0.70m)
+      const strideInput = document.getElementById("strideLengthInput");
+      const setStride = (val) => {
+        const clamped = Math.max(0.3, Math.min(1.5, Number(toNumber(val, 0.7).toFixed(2))));
+        appState.strideLength = clamped;
+        strideInput.value = clamped.toFixed(2);
+        document.querySelectorAll("#stridePresetChips .chip-btn").forEach((btn) => {
+          btn.classList.toggle("active", Math.abs(toNumber(btn.dataset.stride, 0) - clamped) < 0.005);
+        });
+        renderHeaderAndKpis();
+        renderPedometer();
+        renderSegmentList();
+      };
+
+      strideInput.addEventListener("change", (e) => setStride(e.target.value));
+      document.getElementById("strideMinusBtn").addEventListener("click", () => setStride(appState.strideLength - 0.05));
+      document.getElementById("stridePlusBtn").addEventListener("click", () => setStride(appState.strideLength + 0.05));
+
+      document.getElementById("stridePresetChips").addEventListener("click", (e) => {
+        const btn = e.target.closest(".chip-btn");
+        if (btn) setStride(btn.dataset.stride);
+      });
+
+      // 기존 걸음 수 및 일일 만보계 목표 입력
+      document.getElementById("existingStepsInput").addEventListener("input", (e) => {
+        appState.existingSteps = Math.max(0, toNumber(e.target.value, 0));
+        renderPedometer();
+      });
+
+      document.getElementById("dailyGoalInput").addEventListener("input", (e) => {
+        appState.dailyGoal = Math.max(1000, toNumber(e.target.value, 10000));
+        renderHeaderAndKpis();
+        renderPedometer();
+      });
+
+      // 구간 안내 검색 및 필터
+      document.getElementById("segmentSearchInput").addEventListener("input", (e) => {
+        appState.searchQuery = e.target.value;
+        renderSegmentList();
+      });
+
+      document.getElementById("segmentFilterTabs").addEventListener("click", (e) => {
+        const tab = e.target.closest(".filter-tab");
+        if (!tab) return;
+        appState.activeFilter = tab.dataset.filter;
+        document.querySelectorAll("#segmentFilterTabs .filter-tab").forEach((t) => t.classList.remove("active"));
+        tab.classList.add("active");
+        renderSegmentList();
+      });
+
+      // 구간 카드 클릭 시 지도 연동 및 체크 버튼 토글
+      document.getElementById("segmentListContainer").addEventListener("click", (e) => {
+        const checkBtn = e.target.closest("[data-check-uid]");
+        if (checkBtn) {
+          e.stopPropagation();
+          const uid = toNumber(checkBtn.dataset.checkUid, -1);
+          if (appState.completedSegmentIds.has(uid)) {
+            appState.completedSegmentIds.delete(uid);
+          } else {
+            appState.completedSegmentIds.add(uid);
+          }
+          renderSegmentList();
+          return;
+        }
+
+        const card = e.target.closest("[data-seg-uid]");
+        if (!card || !appState.leafletMap) return;
+        const uid = toNumber(card.dataset.segUid, -1);
+
+        const marker = appState.markerByUid.get(uid);
+        if (marker) {
+          appState.leafletMap.setView(marker.getLatLng(), 17, { animate: true });
+          marker.openPopup();
+          return;
+        }
+
+        const poly = appState.polylineByUid.get(uid);
+        if (poly) {
+          appState.leafletMap.fitBounds(poly.getBounds(), { padding: [48, 48], maxZoom: 17 });
+          poly.openPopup();
+        }
+      });
+
+      // 1초마다 출발 알람 카운트다운 갱신
+      setInterval(() => {
+        renderDepartureAlarm();
+      }, 1000);
+    }
+
+    window.addEventListener("DOMContentLoaded", () => {
+      initLeafletMap();
+      bindEvents();
+      loadCommuteRouteData();
+    });
+  </script>
+</body>
+</html>
